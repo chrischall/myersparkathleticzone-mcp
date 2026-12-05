@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.2.2](https://github.com/chrischall/myersparkathleticzone-mcp/compare/v1.2.1...v1.2.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* adopt mcp-utils 3.13 shared kit (brief view, mint hints, bridge port) ([#122](https://github.com/chrischall/myersparkathleticzone-mcp/issues/122)) ([d844fd5](https://github.com/chrischall/myersparkathleticzone-mcp/commit/d844fd54eb868e952c1a87295867218bf7773567))
+* **deps:** bump @chrischall/mcp-utils ([#115](https://github.com/chrischall/myersparkathleticzone-mcp/issues/115)) ([5365fe1](https://github.com/chrischall/myersparkathleticzone-mcp/commit/5365fe1bb3f78149a8685f173a09db543114346c))
+* **deps:** bump cross-spawn ([#119](https://github.com/chrischall/myersparkathleticzone-mcp/issues/119)) ([4f2c601](https://github.com/chrischall/myersparkathleticzone-mcp/commit/4f2c601270fe9eb58ed101c44c662ebb832dd4c0))
+* **deps:** bump the production-dependencies group with 2 updates ([#112](https://github.com/chrischall/myersparkathleticzone-mcp/issues/112)) ([0425a1e](https://github.com/chrischall/myersparkathleticzone-mcp/commit/0425a1e82b49a3bbdc3e94d8ae24189da606b1f7))
+
 ## [1.2.1](https://github.com/chrischall/myersparkathleticzone-mcp/compare/v1.2.0...v1.2.1) (2026-11-04)
 
 
