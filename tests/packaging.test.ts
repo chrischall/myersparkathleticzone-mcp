@@ -1,41 +1,31 @@
-// Invariant: .claude-plugin/plugin.json declares its MCP config under
-// `mcpServers` — the key Claude Code reads. A plain `mcp` key is ignored at
-// load time ("Unknown field 'mcp'"), so a non-default path under it silently
-// breaks the plugin install.
+// Packaging invariants (manifest schema, plugin.json `mcpServers`, .mcp.json
+// launching the published package, server.json schema) and the release files,
+// from the mcp-utils /test kit.
 import { describe, it, expect } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import {
+  checkManifestRoster,
+  checkPackaging,
+  checkReleaseFiles,
+  listRegisteredTools,
+} from '@chrischall/mcp-utils/test';
+import { registerTeamTools } from '../src/tools/teams.js';
+import { registerScheduleTools } from '../src/tools/schedule.js';
+import { registerContentTools } from '../src/tools/content.js';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const plugin = JSON.parse(
-  readFileSync(join(ROOT, '.claude-plugin', 'plugin.json'), 'utf8'),
-) as Record<string, unknown>;
+const root = join(import.meta.dirname, '..');
 
-describe('plugin packaging', () => {
-  it('declares the MCP config under `mcpServers`, not `mcp`', () => {
-    expect(plugin).not.toHaveProperty('mcp');
-    expect(typeof plugin.mcpServers).toBe('string');
+describe('packaging', () => {
+  it('manifest, plugin, .mcp.json and server.json meet the fleet checks', () => {
+    expect(checkPackaging({ root })).toEqual([]);
   });
 
-  it('points `mcpServers` at a file that exists', () => {
-    expect(existsSync(join(ROOT, plugin.mcpServers as string))).toBe(true);
+  it('manifest.json lists exactly the served tools', async () => {
+    const registered = await listRegisteredTools([registerTeamTools, registerScheduleTools, registerContentTools]);
+    expect(checkManifestRoster({ root, registered, prefix: 'mpaz' })).toEqual([]);
   });
-});
 
-describe('.mcp.json launch', () => {
-  // A git-source plugin install never builds the repo, so a launch path into
-  // the gitignored dist/ fails to start; run the published package instead
-  // (fleet-audit#1195).
-  it('launches the published npm package, not a dist/ path', () => {
-    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { name: string };
-    const cfg = JSON.parse(readFileSync(join(ROOT, '.mcp.json'), 'utf8')) as {
-      mcpServers: Record<string, { command: string; args: string[] }>;
-    };
-    const servers = Object.values(cfg.mcpServers);
-    expect(servers).toHaveLength(1);
-    expect(servers[0]!.command).toBe('npx');
-    expect(servers[0]!.args).toEqual(['-y', pkg.name]);
-    expect(JSON.stringify(cfg)).not.toMatch(/dist\//);
+  it('release-please bumps every version-bearing file', () => {
+    expect(checkReleaseFiles({ root, versionFiles: ['src/version.ts'] })).toEqual([]);
   });
 });

@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { createTestHarness } from './helpers.js';
+import { annotationProblems, listRegisteredTools } from '@chrischall/mcp-utils/test';
 import { registerTeamTools } from '../src/tools/teams.js';
 import { registerScheduleTools } from '../src/tools/schedule.js';
 import { registerContentTools } from '../src/tools/content.js';
+
+const REGISTER = [registerTeamTools, registerScheduleTools, registerContentTools];
 
 const EXPECTED = [
   'mpaz_get_roster',
@@ -19,37 +21,25 @@ const EXPECTED = [
 
 describe('tool roster', () => {
   it('registers exactly the expected tools', async () => {
-    const harness = await createTestHarness((server) => {
-      registerTeamTools(server);
-      registerScheduleTools(server);
-      registerContentTools(server);
-    });
-    const { tools } = await harness.client.listTools();
+    const tools = await listRegisteredTools(REGISTER);
     expect(tools.map((t) => t.name).sort()).toEqual(EXPECTED);
-    await harness.close();
+  });
+
+  it('annotates every tool per the fleet rules', async () => {
+    expect(annotationProblems(await listRegisteredTools(REGISTER))).toEqual([]);
   });
 
   it('marks every tool read-only — this server performs no writes', async () => {
-    const harness = await createTestHarness((server) => {
-      registerTeamTools(server);
-      registerScheduleTools(server);
-      registerContentTools(server);
-    });
-    const { tools } = await harness.client.listTools();
-    for (const t of tools) {
+    for (const t of await listRegisteredTools(REGISTER)) {
       expect(t.annotations?.readOnlyHint, `${t.name} should be read-only`).toBe(true);
     }
-    await harness.close();
   });
 
   it('warns in the scores description that a missing score is not zero', async () => {
     // Real data has half-entered games (3-null, null-4). A caller that reads a
     // null as 0 invents a scoreline, so the description must say so.
-    const harness = await createTestHarness(registerScheduleTools);
-    const { tools } = await harness.client.listTools();
-    const scores = tools.find((t) => t.name === 'mpaz_get_scores');
+    const scores = (await listRegisteredTools(registerScheduleTools)).find((t) => t.name === 'mpaz_get_scores');
     expect(scores?.description).toMatch(/never zero|not zero/i);
     expect(scores?.description).not.toMatch(/unverified/i);
-    await harness.close();
   });
 });
