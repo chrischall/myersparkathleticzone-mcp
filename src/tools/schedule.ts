@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/server';
-import { minifiedResult, toolAnnotations } from '@chrischall/mcp-utils';
+import { briefResult, briefViewParam, isBriefView, minifiedResult, toolAnnotations } from '@chrischall/mcp-utils';
 import { client } from '../client.js';
 import { normalizeEvent, normalizeCoach, normalizePlayer } from '../normalize.js';
 import { currentSchoolYear, normalizeYear } from '../season.js';
-import { briefEventLine, briefResult, schoolMeta, ViewArg } from './hints.js';
+import { briefEventLine } from './brief.js';
+import { schoolMeta } from './hints.js';
 
 const YearArg = z
   .string()
@@ -48,13 +49,17 @@ export function registerScheduleTools(server: McpServer): void {
         canonical: true,
         aliases: ['games', 'game', 'sports', 'athletics', 'match', 'meet', 'mustangs', 'playing'],
       }),
-      inputSchema: z.object({ year: YearArg, view: ViewArg }),
+      inputSchema: z.object({ year: YearArg, view: briefViewParam(['full']) }),
     },
     async ({ year, view }) => {
       const season = year ? normalizeYear(year) : currentSchoolYear();
       const raw = await client.entities('/schedule', 'events', { year: season });
       const events = raw.map((e) => normalizeEvent(e, client.schoolId)).sort(byStart);
-      if (view === 'brief') return briefResult(events.map(briefEventLine), 'Team and opponent names are published by the athletics site.');
+      if (isBriefView(view)) {
+        return briefResult(events.map(briefEventLine), {
+          whoWrote: 'Team and opponent names are published by the athletics site.',
+        });
+      }
       return minifiedResult({
         year: season,
         count: events.length,

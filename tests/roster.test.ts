@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createTestHarness } from './helpers.js';
+import { createTestHarness } from '@chrischall/mcp-utils/test';
 import { registerScheduleTools } from '../src/tools/schedule.js';
 import { client } from '../src/client.js';
 import { normalizePlayer } from '../src/normalize.js';

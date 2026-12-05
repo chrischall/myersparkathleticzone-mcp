@@ -3,37 +3,16 @@
 // `startUtc` (the real instant) is always 4h (EDT) or 5h (EST) later. Treating
 // `start` as UTC reports every kickoff 4-5 hours early, so it is re-read here as
 // wall time in the school's zone and converted to a genuine UTC instant.
+import { isValidTimeZone, zonedWallTimeToInstant } from '@chrischall/mcp-utils';
 
 /** Every tenant observed so far (Myers Park, Ballantyne Ridge) is in Charlotte, NC. */
 export const DEFAULT_TIME_ZONE = 'America/New_York';
 
 const WALL = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/;
 
+/** `true` for an IANA zone name this runtime knows. */
 export function isTimeZone(tz: unknown): tz is string {
-  if (typeof tz !== 'string' || tz.length === 0) return false;
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Offset of `tz` from UTC, in ms, at the instant `utcMs`. */
-function offsetMs(utcMs: number, tz: string): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: tz,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).formatToParts(new Date(utcMs));
-  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
-  const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
-  return asUtc - Math.floor(utcMs / 1000) * 1000;
+  return typeof tz === 'string' && isValidTimeZone(tz);
 }
 
 export interface EventTime {
@@ -46,6 +25,8 @@ export interface EventTime {
 /**
  * Resolve an event's time. `startUtc` (scores rows only) is authoritative when
  * present; otherwise `start` is read as wall time in `timeZone` and converted.
+ * An impossible wall date (Feb 30) is unknown, never rolled over into a
+ * confident wrong instant.
  */
 export function eventTime(rawStart: unknown, rawStartUtc: unknown, timeZone: string): EventTime {
   const m = typeof rawStart === 'string' ? WALL.exec(rawStart) : null;
@@ -53,12 +34,12 @@ export function eventTime(rawStart: unknown, rawStartUtc: unknown, timeZone: str
 
   const fromPayload = typeof rawStartUtc === 'string' ? Date.parse(rawStartUtc) : NaN;
   if (Number.isFinite(fromPayload)) return { start: new Date(fromPayload).toISOString(), startLocal };
-  if (!m) return { start: null, startLocal: null };
+  if (!startLocal) return { start: null, startLocal: null };
 
-  const naive = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0));
-  // Two passes: the offset guessed at the naive instant can be wrong across a
-  // DST change, so re-read it at the first estimate.
-  const guess = naive - offsetMs(naive, timeZone);
-  const utc = naive - offsetMs(guess, timeZone);
-  return { start: new Date(utc).toISOString(), startLocal };
+  try {
+    return { start: zonedWallTimeToInstant(startLocal, timeZone).toISOString(), startLocal };
+  } catch (err) {
+    if (err instanceof RangeError) return { start: null, startLocal: null };
+    throw err;
+  }
 }
