@@ -85,6 +85,12 @@ describe('event start time', () => {
     expect(n.start).toBe('2026-03-02T00:00:00.000Z');
   });
 
+  it('never rolls an impossible wall date over into a confident wrong instant', () => {
+    const n = normalizeEvent({ id: '1', eventType: 'game', start: '2026-02-30T19:00:00.000Z' }, MP_SCHOOL);
+    expect(n.start).toBeNull();
+    expect(n.startLocal).toBeNull();
+  });
+
   it('degrades to null on a missing or unparseable start', () => {
     for (const start of [undefined, '', 'TBA']) {
       const n = normalizeEvent({ id: '1', eventType: 'game', start }, MP_SCHOOL);

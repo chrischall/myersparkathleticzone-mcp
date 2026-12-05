@@ -1,9 +1,10 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { minifiedResult, toolAnnotations } from '@chrischall/mcp-utils';
+import { briefResult, briefViewParam, isBriefView, messageOf, minifiedResult, toolAnnotations } from '@chrischall/mcp-utils';
 import { client } from '../client.js';
 import { VERSION } from '../version.js';
-import { briefNewsLine, briefResult, schoolMeta, ViewArg } from './hints.js';
+import { briefNewsLine } from './brief.js';
+import { schoolMeta } from './hints.js';
 
 export function registerContentTools(server: McpServer): void {
   server.registerTool(
@@ -16,12 +17,14 @@ export function registerContentTools(server: McpServer): void {
         canonical: true,
         aliases: ['news', 'sports news', 'athletics news', 'announcements'],
       }),
-      inputSchema: z.object({ view: ViewArg }),
+      inputSchema: z.object({ view: briefViewParam(['full']) }),
     },
     async ({ view }) => {
       const news = await client.entities('/', 'news');
       news.sort((a, b) => String(b.publishedDatetimeUtc ?? '').localeCompare(String(a.publishedDatetimeUtc ?? '')));
-      if (view === 'brief') return briefResult(news.map(briefNewsLine), 'News post titles are written by the athletics site\'s staff.');
+      if (isBriefView(view)) {
+        return briefResult(news.map(briefNewsLine), { whoWrote: 'News post titles are written by the athletics site\'s staff.' });
+      }
       return minifiedResult({ count: news.length, news });
     },
   );
@@ -94,7 +97,7 @@ export function registerContentTools(server: McpServer): void {
         newsCount = (await client.entities('/', 'news')).length;
       } catch (err) {
         ok = false;
-        detail = err instanceof Error ? err.message : String(err);
+        detail = messageOf(err);
       }
       return minifiedResult({
         ok,

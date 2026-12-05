@@ -1,31 +1,22 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createTestHarness } from '@chrischall/mcp-utils/test';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { createTestHarness, expectMintHintContract, listRegisteredTools, mintHintReport } from '@chrischall/mcp-utils/test';
 import { registerTeamTools } from '../src/tools/teams.js';
 import { registerScheduleTools } from '../src/tools/schedule.js';
 import { registerContentTools } from '../src/tools/content.js';
 import { client } from '../src/client.js';
-import { briefEventLine, briefNewsLine } from '../src/tools/hints.js';
+import { briefEventLine, briefNewsLine } from '../src/tools/brief.js';
 import type { FlightObject } from '../src/flight.js';
 
 /**
  * Context-group hints (`_meta.mint`, the mcp-host context-groups contract),
- * asserted against what a host actually sees: the served `tools/list`.
+ * asserted against what a host actually sees: the served `tools/list`. The
+ * contract rules come from the mcp-utils /test kit; the intent table below is
+ * this server's decision.
  */
-type Listed = {
-  name: string;
-  annotations?: { readOnlyHint?: boolean };
-  inputSchema: { properties?: Record<string, unknown> };
-  _meta?: { mint?: Record<string, any> };
-};
-
-const register = (server: Parameters<typeof registerTeamTools>[0]) => {
-  registerTeamTools(server);
-  registerScheduleTools(server);
-  registerContentTools(server);
-};
+const REGISTER = [registerTeamTools, registerScheduleTools, registerContentTools];
 
 async function callText(name: string, args: Record<string, unknown>): Promise<string> {
-  const h = await createTestHarness(register);
+  const h = await createTestHarness((server) => REGISTER.forEach((r) => r(server)));
   const res = await h.callTool(name, args);
   await h.close();
   const block = res.content[0] as { type: string; text: string };
@@ -43,99 +34,59 @@ async function briefData(name: string, args: Record<string, unknown>): Promise<{
   return { note: parsed.note, lines: parsed.data };
 }
 
-async function served(): Promise<Listed[]> {
-  const h = await createTestHarness(register);
-  const { tools } = await h.client.listTools();
-  await h.close();
-  return tools as Listed[];
-}
-
-const DOMAINS = ['school', 'home', 'work', 'family', 'health', 'money', 'travel', 'food'];
-const INTENTS = ['whats-new', 'whats-due', 'whats-on', 'lookup', 'turn-on-off', 'send', 'change', 'other'];
-const CANONICAL_INTENTS = ['whats-new', 'whats-due', 'whats-on'];
-const KEYS = ['domain', 'intent', 'canonical', 'subject', 'when', 'aliases'];
-
 /** The intent every tool declares — this table is the assertion. */
-const EXPECTED_INTENT: Record<string, string> = {
-  mpaz_get_schedule: 'whats-on',
-  mpaz_get_team_schedule: 'whats-on',
-  mpaz_get_scores: 'lookup',
-  mpaz_get_roster: 'lookup',
-  mpaz_list_teams: 'lookup',
-  mpaz_resolve_team: 'lookup',
-  mpaz_list_news: 'whats-new',
-  mpaz_list_videos: 'lookup',
-  mpaz_list_photo_galleries: 'lookup',
+const EXPECTED_BY_INTENT: Record<string, string[]> = {
+  'whats-on': ['mpaz_get_schedule', 'mpaz_get_team_schedule'],
+  'whats-new': ['mpaz_list_news'],
+  lookup: [
+    'mpaz_get_roster',
+    'mpaz_get_scores',
+    'mpaz_list_photo_galleries',
+    'mpaz_list_teams',
+    'mpaz_list_videos',
+    'mpaz_resolve_team',
+  ],
 };
 
-/** A line `title — <ISO date | no date> — <status>`, at most 120 chars. */
-const BRIEF = /^.+ — (\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?|no date) — \S.*$/;
+/** A line `title — <YYYY-MM-DD | no date> — <status>`, at most 120 chars (the fleet brief contract). */
+const BRIEF = /^.+ — (\d{4}-\d{2}-\d{2}|no date) — \S.*$/;
 
-afterEach(() => vi.restoreAllMocks());
+// Brief dates of an instant are read in the user's zone (MCP_USER_TZ); pin it
+// so the assertions do not depend on the machine running them.
+beforeEach(() => vi.stubEnv('MCP_USER_TZ', 'America/New_York'));
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe('_meta.mint on the served tool list', () => {
-  it('every tool except the healthcheck carries domain school and its intent', async () => {
-    const tools = await served();
-    const hinted = tools.filter((t) => !t.name.endsWith('_healthcheck'));
-    expect(hinted.map((t) => t.name).sort()).toEqual(Object.keys(EXPECTED_INTENT).sort());
-    for (const t of hinted) {
-      const m = t._meta?.mint;
-      expect(m, t.name).toBeDefined();
-      expect(m!.domain, t.name).toBe('school');
-      expect(m!.intent, t.name).toBe(EXPECTED_INTENT[t.name]);
-    }
-    const health = tools.find((t) => t.name === 'mpaz_healthcheck');
-    expect(health?._meta?.mint).toBeUndefined();
+  it('meets the host contract: domain school, a hint on every tool but the healthcheck', async () => {
+    const tools = await listRegisteredTools(REGISTER);
+    expectMintHintContract(tools, { prefix: 'mpaz', domain: 'school' });
+    expect(tools.find((t) => t.name === 'mpaz_healthcheck')?._meta?.mint).toBeUndefined();
   });
 
-  it('every hint is shaped per the host contract', async () => {
-    for (const t of await served()) {
-      const m = t._meta?.mint;
-      if (!m) continue;
-      const props = t.inputSchema.properties ?? {};
-      expect(Object.keys(m).filter((k) => !KEYS.includes(k)), t.name).toEqual([]);
-      expect(DOMAINS, t.name).toContain(m.domain);
-      expect(INTENTS, t.name).toContain(m.intent);
-      if ('canonical' in m) {
-        expect(m.canonical, t.name).toBe(true);
-        expect(t.annotations?.readOnlyHint, t.name).toBe(true);
-        expect(CANONICAL_INTENTS, t.name).toContain(m.intent);
-      }
-      if ('subject' in m) expect(props, t.name).toHaveProperty(m.subject);
-      if ('when' in m) {
-        expect(Object.keys(m.when).sort(), t.name).toEqual(['end', 'start']);
-        expect(props, t.name).toHaveProperty(m.when.start);
-        expect(props, t.name).toHaveProperty(m.when.end);
-      }
-      if ('aliases' in m) {
-        expect(m.aliases.length, t.name).toBeLessThanOrEqual(8);
-        for (const a of m.aliases as string[]) {
-          expect(a.length, t.name).toBeLessThanOrEqual(40);
-          expect(a, t.name).toBe(a.toLowerCase());
-        }
-      }
-    }
+  it('every tool declares its intent', async () => {
+    const { byIntent } = mintHintReport(await listRegisteredTools(REGISTER), { prefix: 'mpaz' });
+    const sorted = Object.fromEntries(Object.entries(byIntent).map(([k, v]) => [k, [...v].sort()]));
+    expect(sorted).toEqual(EXPECTED_BY_INTENT);
   });
 
   it('at most one canonical read per intent: the schedule for whats-on, news for whats-new', async () => {
-    const canonical = (await served())
-      .filter((t) => t._meta?.mint?.canonical === true)
-      .map((t) => [t.name, t._meta!.mint!.intent]);
-    expect(canonical.sort()).toEqual([
-      ['mpaz_get_schedule', 'whats-on'],
-      ['mpaz_list_news', 'whats-new'],
-    ]);
-    const intents = canonical.map(([, i]) => i);
-    expect(new Set(intents).size).toBe(intents.length);
+    const { canonical } = mintHintReport(await listRegisteredTools(REGISTER), { prefix: 'mpaz' });
+    expect([...canonical].sort()).toEqual(['mpaz_get_schedule', 'mpaz_list_news']);
   });
 
   it('no subject: a public school site has no listable subjects of the person', async () => {
-    for (const t of await served()) expect(t._meta?.mint ?? {}, t.name).not.toHaveProperty('subject');
+    for (const t of await listRegisteredTools(REGISTER)) {
+      expect((t._meta?.mint as object | undefined) ?? {}, t.name).not.toHaveProperty('subject');
+    }
   });
 
   it('every canonical read accepts view: brief', async () => {
-    for (const t of (await served()).filter((t) => t._meta?.mint?.canonical)) {
-      const view = t.inputSchema.properties?.view as { enum?: string[] } | undefined;
+    const tools = await listRegisteredTools(REGISTER);
+    for (const t of tools.filter((t) => (t._meta?.mint as { canonical?: true } | undefined)?.canonical)) {
+      const view = t.inputSchema?.properties?.view as { enum?: string[] } | undefined;
       expect(view?.enum, t.name).toEqual(['full', 'brief']);
     }
   });
@@ -172,7 +123,7 @@ describe('view: brief', () => {
     }
     // Oldest first, as the full view; an event with no start sorts first.
     expect(lines[0]).toBe('game — no date — scheduled');
-    expect(lines[1]).toBe('Varsity Football vs Rival Academy — 2026-09-04T23:00:00.000Z — home');
+    expect(lines[1]).toBe('Varsity Football vs Rival Academy — 2026-09-04 — home');
     expect(lines[2]).toMatch(/— cancelled$/);
   });
 
@@ -195,7 +146,7 @@ describe('view: brief', () => {
       expect(l.length, l).toBeLessThanOrEqual(120);
       expect(l, l).toMatch(BRIEF);
     }
-    expect(lines[0]).toBe('Newer post — 2026-03-01T12:00:00.000Z — posted');
+    expect(lines[0]).toBe('Newer post — 2026-03-01 — posted');
     expect(lines[2]).toMatch(/… — no date — posted$/);
   });
 });
@@ -219,9 +170,9 @@ describe('view: brief — the fleet contract', () => {
     ] as never);
     const { lines } = await briefData('mpaz_list_news', {});
     expect(lines).toEqual([
-      '\\-- none — 2026-03-01T12:00:00.000Z — posted',
-      '\\\\back — 2026-02-01T12:00:00.000Z — posted',
-      '--dash — 2026-01-01T12:00:00.000Z — posted',
+      '\\-- none — 2026-03-01 — posted',
+      '\\\\back — 2026-02-01 — posted',
+      '--dash — 2026-01-01 — posted',
     ]);
   });
 
@@ -229,7 +180,7 @@ describe('view: brief — the fleet contract', () => {
     const l = briefNewsLine({ title: `-- ${'y'.repeat(200)}`, publishedDatetimeUtc: '2026-03-01T12:00:00.000Z' });
     expect(l.length).toBe(120);
     expect(l.startsWith('\\-- y')).toBe(true);
-    expect(l).toMatch(/… — 2026-03-01T12:00:00.000Z — posted$/);
+    expect(l).toMatch(/… — 2026-03-01 — posted$/);
   });
 
   it('an event whose title starts with "-- " is escaped', () => {
@@ -249,13 +200,27 @@ describe('brief line statuses', () => {
     });
 
   it('names the result, postponement, tba, home/away, and an untitled event', () => {
-    expect(ev({})).toBe('Girls Volleyball at Rival Academy — 2026-09-04T23:00:00.000Z — away');
+    expect(ev({})).toBe('Girls Volleyball at Rival Academy — 2026-09-04 — away');
     expect(ev({ result: 'win' })).toMatch(/— win$/);
     expect(ev({ isPostponed: true })).toMatch(/— postponed$/);
     expect(ev({ isTba: true })).toMatch(/— time tba$/);
     expect(ev({ isHome: null })).toMatch(/— scheduled$/);
     expect(ev({ opponent: null })).toMatch(/^Girls Volleyball — /);
     expect(ev({ team: null, opponent: null, eventType: null })).toMatch(/^\(untitled\) — /);
+  });
+
+  it("dates an event by the school's local calendar day, not UTC's or the user's", () => {
+    vi.stubEnv('MCP_USER_TZ', 'UTC');
+    // 8:30pm Eastern is already the next day in UTC.
+    expect(ev({ start: '2026-09-05T00:30:00.000Z', startLocal: '2026-09-04T20:30:00' })).toBe(
+      'Girls Volleyball at Rival Academy — 2026-09-04 — away',
+    );
+  });
+
+  it('cuts a long title at the fleet floor and keeps the whole line within 120 chars', () => {
+    const l = ev({ team: 'T'.repeat(200) });
+    expect(l.length).toBeLessThanOrEqual(120);
+    expect(l).toMatch(/… — 2026-09-04 — away$/);
   });
 
   it('a news post with no title is untitled', () => {
