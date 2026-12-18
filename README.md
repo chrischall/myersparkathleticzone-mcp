@@ -31,7 +31,7 @@ Or in an MCP host's config:
 |---|---|
 | `mpaz_list_teams` | The school's teams for a year, with the ids the other tools need |
 | `mpaz_resolve_team` | Loose name ("varsity football") → team id |
-| `mpaz_get_schedule` | Upcoming events across every team |
+| `mpaz_get_schedule` | Upcoming events across every team, optionally only those from `start` to `end` (inclusive `YYYY-MM-DD` days) |
 | `mpaz_get_team_schedule` | One team's full season |
 | `mpaz_get_scores` | One team's results, with win/loss/tie from the school's point of view |
 | `mpaz_get_roster` | A team's coaching staff and players |
@@ -65,7 +65,7 @@ These are properties of the upstream site, not bugs, and the tools say so in the
 - **Myers Park records few scores.** Every completed game of theirs observed so far has null scores, so a season may return fixtures with no results at all — that is the school's data entry, not a fault.
 - **Past-season coverage is partial and calendar-dependent.** Myers Park's `/schedule` is empty for past years even though the per-team pages still serve them, so `mpaz_list_teams` falls back to the sport pages' cross-year team selector. That selector is keyed by *team*, not by sport slug, so it can only be reached through a team that is in season **now** — meaning off-season sports are unreachable for past years, and which ones are reachable changes through the year. The result carries a `coverage` note listing what was searched; an empty list there is not evidence the school fielded no teams.
 - **Most teams publish coaches but not players**, so an empty roster is normal.
-- **The all-school schedule is a window of upcoming events**, not a full season — use `mpaz_get_team_schedule` for that.
+- **The all-school schedule is a window of upcoming events**, not a full season — use `mpaz_get_team_schedule` for that. The page takes no date filter, so `start`/`end` narrow what it lists; the answer carries a note when the range may reach past it.
 - **Broadcast links are NFHS Network links, not hosted clips** — durations are always `0`.
 
 ## How it works

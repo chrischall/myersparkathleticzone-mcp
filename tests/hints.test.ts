@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { createTestHarness, expectMintHintContract, listRegisteredTools, mintHintReport } from '@chrischall/mcp-utils/test';
+import { createTestHarness, expectCanonicalReadContract, expectMintHintContract, listRegisteredTools, mintHintReport } from '@chrischall/mcp-utils/test';
 import { registerTeamTools } from '../src/tools/teams.js';
 import { registerScheduleTools } from '../src/tools/schedule.js';
 import { registerContentTools } from '../src/tools/content.js';
@@ -75,6 +75,17 @@ describe('_meta.mint on the served tool list', () => {
   it('at most one canonical read per intent: the schedule for whats-on, news for whats-new', async () => {
     const { canonical } = mintHintReport(await listRegisteredTools(REGISTER), { prefix: 'mpaz' });
     expect([...canonical].sort()).toEqual(['mpaz_get_schedule', 'mpaz_list_news']);
+  });
+
+  it('every canonical read has a recorded range decision', async () => {
+    const tools = await listRegisteredTools(REGISTER);
+    expectCanonicalReadContract(tools, {
+      mpaz_get_schedule: 'ranged',
+      // "What's new" means the latest posts, whatever the dates asked about.
+      mpaz_list_news: 'standing',
+    });
+    const when = (tools.find((t) => t.name === 'mpaz_get_schedule')?._meta?.mint as { when?: unknown }).when;
+    expect(when).toEqual({ start: 'start', end: 'end' });
   });
 
   it('no subject: a public school site has no listable subjects of the person', async () => {

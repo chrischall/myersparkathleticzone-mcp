@@ -15,6 +15,29 @@ export function currentSchoolYear(now: Date = new Date(), timeZone: string = DEF
   return `${startYear}-${startYear + 1}`;
 }
 
+/** The school year a calendar day (`YYYY-MM-DD`) falls in. */
+const schoolYearOf = (day: string): string => currentSchoolYear(new Date(`${day}T12:00:00Z`), 'UTC');
+
+/**
+ * The school years to read for a range of inclusive days, oldest first. The
+ * schedule page serves one year at a time, so a range crossing 1 August needs
+ * two. An open side is read from (or to) the current school year.
+ */
+export function schoolYearsFor(range: { start?: string; end?: string }, now: Date = new Date()): string[] {
+  const current = currentSchoolYear(now);
+  const start = range.start && schoolYearOf(range.start);
+  const end = range.end && schoolYearOf(range.end);
+  const first = start ?? (end && end < current ? end : current);
+  const last = end ?? (start && start > current ? start : current);
+  if (first === last) return [first];
+  if (Number(last.slice(0, 4)) - Number(first.slice(0, 4)) > 1) {
+    throw createHelpfulError('That date range covers more than two school years.', {
+      hint: 'Ask for a shorter range; the site only lists upcoming events.',
+    });
+  }
+  return [first, last];
+}
+
 const RANGE_RE = /^(\d{4})\s*[-/]\s*(\d{4})$/;
 const SINGLE_RE = /^(\d{4})$/;
 

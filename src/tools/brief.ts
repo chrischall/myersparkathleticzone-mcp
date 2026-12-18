@@ -7,12 +7,18 @@ type BriefEvent = Pick<
 > & { startLocal?: string | null };
 
 /**
+ * The day an event is on: the school's local calendar day (`startLocal`), so an
+ * evening game is never filed under the next UTC day; without a local time it is
+ * the UTC instant's date in the user's zone, and `NO_DATE` when it has neither.
+ */
+export const eventDay = (e: Pick<NormalizedEvent, 'start'> & { startLocal?: string | null }): string =>
+  briefDate(e.startLocal ?? e.start);
+
+/**
  * One event as one brief line: `<team> vs|at <opponent> — <date> — <status>`.
- * The date is the school's local calendar day (`startLocal`), so an evening
- * game is never filed under the next UTC day; without a local time it is the
- * UTC instant's date in the user's zone. The status is the most decisive
- * fact: cancelled, postponed, the result, a TBA time, else home/away (or
- * "scheduled" when the side is unknown).
+ * The date is its `eventDay`. The status is the most decisive fact: cancelled,
+ * postponed, the result, a TBA time, else home/away (or "scheduled" when the
+ * side is unknown).
  */
 export function briefEventLine(e: BriefEvent): string {
   const title = e.team
@@ -33,7 +39,7 @@ export function briefEventLine(e: BriefEvent): string {
             : e.isHome === false
               ? 'away'
               : 'scheduled';
-  return briefLine({ title, date: briefDate(e.startLocal ?? e.start), status });
+  return briefLine({ title, date: eventDay(e), status });
 }
 
 /** One news post as one brief line: `<title> — <published date | no date> — posted`. */
