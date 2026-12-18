@@ -1,10 +1,22 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/server';
-import { briefResult, briefViewParam, isBriefView, minifiedResult, toolAnnotations } from '@chrischall/mcp-utils';
+import {
+  NO_DATE,
+  briefResult,
+  briefViewParam,
+  briefWindowParams,
+  createHelpfulError,
+  inBriefWindow,
+  isBriefView,
+  minifiedResult,
+  todayIso,
+  toolAnnotations,
+} from '@chrischall/mcp-utils';
 import { client } from '../client.js';
-import { normalizeEvent, normalizeCoach, normalizePlayer } from '../normalize.js';
-import { currentSchoolYear, normalizeYear } from '../season.js';
-import { briefEventLine } from './brief.js';
+import { normalizeEvent, normalizeCoach, normalizePlayer, type NormalizedEvent } from '../normalize.js';
+import { currentSchoolYear, normalizeYear, schoolYearsFor } from '../season.js';
+import { DEFAULT_TIME_ZONE } from '../time.js';
+import { briefEventLine, eventDay } from './brief.js';
 import { schoolMeta } from './hints.js';
 
 const YearArg = z
@@ -31,6 +43,55 @@ const TIME_NOTE =
 
 const byStart = (a: { start: string | null }, b: { start: string | null }) => (a.start ?? '').localeCompare(b.start ?? '');
 
+/**
+ * What a date range over the schedule page cannot promise. The page takes no
+ * date or paging parameter and lists a handful of upcoming events, so a range
+ * reaching its last listed day (which may itself be cut short), or back before
+ * today, may be missing events; events with no date are in no range.
+ */
+function rangeNotes(events: NormalizedEvent[], start?: string, end?: string): string[] {
+  const days = events.map(eventDay).filter((d) => d !== NO_DATE).sort();
+  const [first, last] = [days[0], days.at(-1)];
+  const undated = events.length - days.length;
+  const today = todayIso({ timeZone: DEFAULT_TIME_ZONE });
+  const from = start ?? end;
+  const notes: string[] = [];
+  if (from && from < today && (!first || from < first)) {
+    notes.push(`the site lists upcoming events; ones before ${today} may be missing`);
+  }
+  if (last && (!end || end >= last)) {
+    notes.push(`the site lists events only up to ${last}; later ones may be missing`);
+  }
+  if (undated > 0) notes.push(`${undated} event${undated === 1 ? '' : 's'} with no date not shown`);
+  return notes;
+}
+
+/** The all-school schedule narrowed to a range of inclusive days. */
+async function scheduleInRange(range: { start?: string; end?: string }, year: string | undefined) {
+  const { start, end } = range;
+  if (start && end && start > end) {
+    throw createHelpfulError(`The range is reversed: start ${start} is after end ${end}.`, {
+      hint: 'Pass the earlier day as start.',
+    });
+  }
+  const years = year ? [normalizeYear(year)] : schoolYearsFor(range);
+  const pages = await Promise.all(years.map((y) => client.entities('/schedule', 'events', { year: y })));
+  const seen = new Set<string>();
+  const all = pages
+    .flat()
+    .map((e) => normalizeEvent(e, client.schoolId))
+    // Two years' pages may list the same event.
+    .filter((e) => e.id === null || (!seen.has(e.id) && seen.add(e.id)))
+    .sort(byStart);
+  return {
+    year: years.join(', '),
+    events: all.filter((e) => inBriefWindow(eventDay(e), start, end)),
+    notes: rangeNotes(all, start, end),
+  };
+}
+
+const SCHEDULE_AUTHOR = 'Team and opponent names are published by the athletics site.';
+
 export function registerScheduleTools(server: McpServer): void {
   server.registerTool(
     'mpaz_get_schedule',
@@ -38,7 +99,9 @@ export function registerScheduleTools(server: McpServer): void {
       title: 'Get the all-school schedule',
       description:
         'Upcoming events across every team, oldest first. Note this page returns a WINDOW of upcoming events ' +
-        '(10 observed), not a whole season — for a team\'s full season use mpaz_get_team_schedule.' + TIME_NOTE + ' Read-only.',
+        '(10 observed), not a whole season — for a team\'s full season use mpaz_get_team_schedule. ' +
+        'Optional `start`/`end` keep only events on those days (inclusive, by the local day at the school); a note ' +
+        'says when the window may not cover the whole range, or when events with no date were left out.' + TIME_NOTE + ' Read-only.',
       annotations: toolAnnotations({
         title: 'Get the all-school schedule',
         readOnly: true,
@@ -47,18 +110,32 @@ export function registerScheduleTools(server: McpServer): void {
       }),
       _meta: schoolMeta('whats-on', {
         canonical: true,
+        when: { start: 'start', end: 'end' },
         aliases: ['games', 'game', 'sports', 'athletics', 'match', 'meet', 'mustangs', 'playing'],
       }),
-      inputSchema: z.object({ year: YearArg, view: briefViewParam(['full']) }),
+      inputSchema: z.object({ year: YearArg, ...briefWindowParams(), view: briefViewParam(['full']) }),
     },
-    async ({ year, view }) => {
+    async ({ year, start, end, view }) => {
+      if (start || end) {
+        const ranged = await scheduleInRange({ start, end }, year);
+        if (isBriefView(view)) {
+          return briefResult(ranged.events.map(briefEventLine), { whoWrote: SCHEDULE_AUTHOR, header: ranged.notes });
+        }
+        return minifiedResult({
+          year: ranged.year,
+          start,
+          end,
+          count: ranged.events.length,
+          window: 'upcoming events only — not the full season',
+          ...(ranged.notes.length > 0 ? { notes: ranged.notes } : {}),
+          events: ranged.events,
+        });
+      }
       const season = year ? normalizeYear(year) : currentSchoolYear();
       const raw = await client.entities('/schedule', 'events', { year: season });
       const events = raw.map((e) => normalizeEvent(e, client.schoolId)).sort(byStart);
       if (isBriefView(view)) {
-        return briefResult(events.map(briefEventLine), {
-          whoWrote: 'Team and opponent names are published by the athletics site.',
-        });
+        return briefResult(events.map(briefEventLine), { whoWrote: SCHEDULE_AUTHOR });
       }
       return minifiedResult({
         year: season,

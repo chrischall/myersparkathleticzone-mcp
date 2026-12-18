@@ -63,7 +63,7 @@
     },
     {
       "name": "mpaz_get_schedule",
-      "description": "Upcoming events across every team"
+      "description": "Upcoming events across every team, optionally within a date range"
     },
     {
       "name": "mpaz_get_team_schedule",

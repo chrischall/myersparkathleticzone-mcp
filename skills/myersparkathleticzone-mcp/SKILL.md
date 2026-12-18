@@ -50,7 +50,7 @@ If a team tool reports "Team … Not Found", the id is stale — re-resolve it f
 
 ## Picking the right tool
 
-- **What's coming up across the school** → `mpaz_get_schedule`. Returns a *window* of upcoming events, not a full season.
+- **What's coming up across the school** → `mpaz_get_schedule`. Returns a *window* of upcoming events, not a full season. For "tomorrow" or "this weekend" pass `start` and `end` (inclusive `YYYY-MM-DD` days); pass on any note that the window may not cover the whole range.
 - **One team's whole season** → `mpaz_get_team_schedule`.
 - **Who coaches a team** → `mpaz_get_roster`. Most teams publish coaches but **not players**, so an empty `players` list is normal.
 - **Results** → `mpaz_get_scores`, but see the caveat below.
@@ -70,7 +70,7 @@ Myers Park Athletic Zone is a member of the **school** group (mcp-host context g
   - **what's on:** `mpaz_get_team_schedule`
 <!-- /fleet:context-groups -->
 
-Neither canonical read takes range arguments (the schedule answers the site's upcoming window) or a subject: the site is one school's public page, with no children or accounts of the person to list.
+`mpaz_get_schedule` is **ranged**: it takes `start` / `end`, matched on the school's local calendar day. `mpaz_list_news` is **standing**: it answers the latest posts whatever the dates asked about. Neither takes a subject: the site is one school's public page, with no children or accounts of the person to list.
 
 - Both canonical reads take `view: "brief"`. An event's status is cancelled / postponed / its result / time tba / home / away, and its date is the school's local calendar day; a news post's status is `posted`.
 - A compound ask looks like "what's due for the kids this week — and any home games?": the host answers the assignments from the homework sources and the games from this server, in one reply.
