@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.3.0](https://github.com/chrischall/myersparkathleticzone-mcp/compare/v1.2.1...v1.3.0) (2026-12-18)
+
+
+### Features
+
+* **schedule:** take an optional start/end date range on mpaz_get_schedule ([#125](https://github.com/chrischall/myersparkathleticzone-mcp/issues/125)) ([791cae4](https://github.com/chrischall/myersparkathleticzone-mcp/commit/791cae4fd22f6fce76fe3100679c6317bed29741))
+
+
+### Bug Fixes
+
+* adopt mcp-utils 3.13 shared kit (brief view, mint hints, bridge port) ([#122](https://github.com/chrischall/myersparkathleticzone-mcp/issues/122)) ([d844fd5](https://github.com/chrischall/myersparkathleticzone-mcp/commit/d844fd54eb868e952c1a87295867218bf7773567))
+* **deps:** bump @chrischall/mcp-utils ([#115](https://github.com/chrischall/myersparkathleticzone-mcp/issues/115)) ([5365fe1](https://github.com/chrischall/myersparkathleticzone-mcp/commit/5365fe1bb3f78149a8685f173a09db543114346c))
+* **deps:** bump cross-spawn ([#119](https://github.com/chrischall/myersparkathleticzone-mcp/issues/119)) ([4f2c601](https://github.com/chrischall/myersparkathleticzone-mcp/commit/4f2c601270fe9eb58ed101c44c662ebb832dd4c0))
+* **deps:** bump the production-dependencies group across 1 directory with 2 updates ([#124](https://github.com/chrischall/myersparkathleticzone-mcp/issues/124)) ([40c0ec3](https://github.com/chrischall/myersparkathleticzone-mcp/commit/40c0ec3fc6e2cfefd591b570b45f73cba70e6ff1))
+* **deps:** bump the production-dependencies group with 2 updates ([#112](https://github.com/chrischall/myersparkathleticzone-mcp/issues/112)) ([0425a1e](https://github.com/chrischall/myersparkathleticzone-mcp/commit/0425a1e82b49a3bbdc3e94d8ae24189da606b1f7))
+
 ## [1.2.1](https://github.com/chrischall/myersparkathleticzone-mcp/compare/v1.2.0...v1.2.1) (2026-11-04)
 
 
