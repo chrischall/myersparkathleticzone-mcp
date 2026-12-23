@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.1](https://github.com/chrischall/myersparkathleticzone-mcp/compare/v1.3.0...v1.3.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** bump @chrischall/mcp-utils to 3.17.1 ([#129](https://github.com/chrischall/myersparkathleticzone-mcp/issues/129)) ([00cfb2a](https://github.com/chrischall/myersparkathleticzone-mcp/commit/00cfb2a75fb69f284746e40c62c89ec8d74ba272))
+* **deps:** bump the MCP SDK to 2.6.0 ([#131](https://github.com/chrischall/myersparkathleticzone-mcp/issues/131)) ([6435347](https://github.com/chrischall/myersparkathleticzone-mcp/commit/64353475466d254d69d6796e4bd044af5804c8b5))
+
 ## [1.3.0](https://github.com/chrischall/myersparkathleticzone-mcp/compare/v1.2.1...v1.3.0) (2026-12-18)
 
 
